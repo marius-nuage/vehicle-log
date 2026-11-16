@@ -611,3 +611,106 @@ async function purgerHistorique() {
     await supprimerSaisie(ancienne.id);
   }
 }
+
+// ---------- Installation sur l'écran d'accueil ----------
+
+// Chrome, Edge et Samsung Internet signalent par cet événement que l'application peut être installée.
+// On le garde pour lancer l'installation depuis notre bouton, même quand le navigateur n'affiche rien.
+let demandeInstallation = null;
+
+function ouverteCommeApplication() {
+  return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+}
+
+function afficherInvitationInstallation(visible) {
+  const masqueeParUtilisateur = sessionStorage.getItem('installation_masquee') === 'oui';
+  $('carteInstallation').classList.toggle('hidden', !visible || masqueeParUtilisateur);
+}
+
+function etapesInstallation() {
+  const agent = navigator.userAgent;
+  const appareilApple = /iphone|ipad|ipod/i.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const icone = (id) => '<svg class="ic"><use href="#' + id + '"/></svg>';
+  if (appareilApple) {
+    return [
+      'Ouvrez cette page dans Safari (l\'installation n\'est pas possible depuis WhatsApp ou une autre application).',
+      'Touchez ' + icone('i-share') + ' Partager, en bas de l\'écran.',
+      'Choisissez « Sur l\'écran d\'accueil », puis touchez « Ajouter ».'
+    ];
+  }
+  if (/android/i.test(agent)) {
+    return [
+      'Ouvrez cette page dans Chrome (l\'installation n\'est pas possible depuis WhatsApp ou une autre application).',
+      'Touchez ' + icone('i-dots') + ' le menu, en haut à droite.',
+      'Choisissez « Installer l\'application » ou « Ajouter à l\'écran d\'accueil ».'
+    ];
+  }
+  if (/safari/i.test(agent) && !/chrome|chromium|edg/i.test(agent)) {
+    return ['Dans la barre de menus de Safari, ouvrez « Fichier ».', 'Choisissez « Ajouter au Dock ».'];
+  }
+  return [
+    'Ouvrez cette page dans Google Chrome ou Microsoft Edge.',
+    'Cliquez sur l\'icône d\'installation à droite de la barre d\'adresse, ou ouvrez le menu et choisissez « Installer Daily Vehicle Log ».'
+  ];
+}
+
+async function installerApplication() {
+  if (demandeInstallation) {
+    demandeInstallation.prompt();
+    const choix = await demandeInstallation.userChoice;
+    // Le navigateur n'accepte qu'une seule demande par événement.
+    demandeInstallation = null;
+    if (choix.outcome === 'accepted') afficherInvitationInstallation(false);
+    return;
+  }
+  $('etapesInstallation').innerHTML = etapesInstallation().map((etape) => '<li>' + etape + '</li>').join('');
+  $('modaleInstallation').classList.remove('hidden');
+}
+
+async function preparerInstallation() {
+  if (ouverteCommeApplication()) {
+    localStorage.setItem('app_installee', 'oui');
+    return;
+  }
+  if (localStorage.getItem('app_installee') === 'oui') return;
+  if (navigator.getInstalledRelatedApps) {
+    try {
+      if ((await navigator.getInstalledRelatedApps()).length) {
+        localStorage.setItem('app_installee', 'oui');
+        return;
+      }
+    } catch (_) {
+      // Navigateur qui ne permet pas cette vérification : on se fie aux autres indices.
+    }
+  }
+  // Sur Chrome et Edge, seul l'événement beforeinstallprompt prouve que l'application n'est pas installée : on l'attend.
+  if ('onbeforeinstallprompt' in window) return;
+  // Safari et Firefox n'ont pas cet événement : le bouton affiche les étapes à suivre.
+  afficherInvitationInstallation(true);
+}
+
+window.addEventListener('beforeinstallprompt', (evenement) => {
+  evenement.preventDefault();
+  demandeInstallation = evenement;
+  // L'événement n'arrive que si l'application n'est pas installée : elle a pu être désinstallée depuis.
+  localStorage.removeItem('app_installee');
+  afficherInvitationInstallation(true);
+});
+
+window.addEventListener('appinstalled', () => {
+  localStorage.setItem('app_installee', 'oui');
+  demandeInstallation = null;
+  afficherInvitationInstallation(false);
+  afficherMessage("Application installée : ouvrez-la depuis l'écran d'accueil.", 'success');
+});
+
+$('btnInstaller').addEventListener('click', installerApplication);
+$('btnMasquerInstallation').addEventListener('click', () => {
+  sessionStorage.setItem('installation_masquee', 'oui');
+  afficherInvitationInstallation(false);
+});
+$('btnFermerInstallation').addEventListener('click', () => $('modaleInstallation').classList.add('hidden'));
+$('modaleInstallation').addEventListener('click', (e) => {
+  if (e.target === $('modaleInstallation')) $('modaleInstallation').classList.add('hidden');
+});
+preparerInstallation();

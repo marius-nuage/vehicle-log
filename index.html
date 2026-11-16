@@ -41,6 +41,9 @@
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M21 21l-6-6"/></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3a12 12 0 0 0 8.5 3A12 12 0 0 1 12 21 12 12 0 0 1 3.5 6 12 12 0 0 0 12 3"/></symbol>
       <symbol id="i-cloud-off" viewBox="0 0 24 24"><path d="M9.58 5.59A5 5 0 0 1 17 9h1a4 4 0 0 1 3.27 6.3M18 18H7a4.6 4.6 0 0 1-1.03-9.08M3 3l18 18"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 11l5 5 5-5M12 4v12"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M8 10H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1M12 15V3M8 7l4-4 4 4"/></symbol>
+      <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
       <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01"/></symbol>
     </defs>
   </svg>
@@ -69,6 +72,16 @@
   <main class="page">
     <img class="banniere" src="banniere.webp" alt="UNOPS Bangui, Daily Vehicle Log" width="1156" height="370">
     <div id="alertBox" class="notification hidden" role="status"></div>
+
+    <div id="carteInstallation" class="carte carte-installation hidden">
+      <svg class="ic installation-icone"><use href="#i-download"/></svg>
+      <div class="installation-texte">
+        <strong>Installer l'application</strong>
+        <small>Elle s'ouvre depuis l'écran d'accueil, même sans réseau.</small>
+      </div>
+      <button type="button" id="btnInstaller" class="bouton-installer">Installer</button>
+      <button type="button" id="btnMasquerInstallation" class="bouton-masquer" aria-label="Masquer"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
 
     <section id="loginScreen" class="carte">
       <div class="carte-titre"><svg class="ic"><use href="#i-lock"/></svg><h2>Identification</h2></div>
@@ -185,6 +198,15 @@
       <p class="aide">La saisie n'est pas enregistrée. Complétez les champs suivants :</p>
       <ul id="modaleListe" class="modale-liste"></ul>
       <button type="button" id="modaleFermer" class="bouton-principal">Compléter la saisie</button>
+    </div>
+  </div>
+
+  <div id="modaleInstallation" class="modale hidden" role="dialog" aria-modal="true" aria-labelledby="installationTitre">
+    <div class="modale-boite">
+      <div class="modale-icone modale-icone-info"><svg class="ic grand"><use href="#i-download"/></svg></div>
+      <h2 id="installationTitre">Installer l'application</h2>
+      <ol id="etapesInstallation" class="etapes-installation"></ol>
+      <button type="button" id="btnFermerInstallation" class="bouton-principal">J'ai compris</button>
     </div>
   </div>
 

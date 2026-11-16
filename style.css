@@ -145,6 +145,21 @@ h1 { font-size: 1.2rem; font-weight: 600; }
 }
 .erreur-champ .ic { width: 16px; height: 16px; }
 
+/* Invitation à installer l'application, masquée quand elle est déjà installée */
+
+.carte-installation { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--bleu); background: var(--bleu-clair); }
+.installation-icone { width: 26px; height: 26px; flex: none; color: var(--bleu-fonce); }
+.installation-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.installation-texte strong { color: var(--bleu-fonce); }
+.installation-texte small { color: var(--texte-doux); }
+.bouton-installer { flex: none; padding: 9px 16px; border: 0; border-radius: 10px; background: var(--bleu-fonce); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.bouton-masquer { flex: none; padding: 6px; border: 0; background: none; color: var(--texte-doux); cursor: pointer; }
+.bouton-masquer .ic { width: 18px; height: 18px; }
+.modale-icone.modale-icone-info { background: var(--bleu-clair); color: var(--bleu-fonce); }
+.etapes-installation { margin: 0 0 18px; padding-left: 22px; text-align: left; line-height: 1.5; }
+.etapes-installation li { margin-bottom: 8px; }
+.etapes-installation .ic { width: 16px; height: 16px; vertical-align: -3px; color: var(--bleu-fonce); }
+
 /* Modale de champs manquants */
 
 .modale {
