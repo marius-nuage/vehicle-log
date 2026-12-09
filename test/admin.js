@@ -16,6 +16,10 @@ const LIBELLES_ROLES = {
   admin: 'Administrateur (tout, accès et paramétrage)'
 };
 const ROLES_DONNEES = ['operations', 'superviseur', 'admin'];
+// Même liste que ROLES_CARBURANT dans le script.
+const ROLES_SAISIE_CARBURANT = ['operations', 'admin'];
+// Écrans qui marchent hors ligne : ils ne passent pas par vueAdmin, qui charge tout depuis le serveur.
+const VUES_HORS_LIGNE = ['saisie', 'carburant'];
 
 function libelleCourtRole(role) {
   return { conducteur: 'Conducteur', operations: 'Operations', superviseur: 'Supervisor', admin: 'Administrateur' }[role] || role;
@@ -44,22 +48,27 @@ function mettreAJourNavigation() {
   const voitDonnees = ROLES_DONNEES.includes(role);
   navAdmin.classList.toggle('hidden', !voitDonnees);
   navAdmin.querySelector('[data-vue="conducteurs"]').classList.toggle('hidden', role !== 'admin');
+  const saisitCarburant = ROLES_SAISIE_CARBURANT.includes(role);
+  navAdmin.querySelector('[data-vue="carburant"]').classList.toggle('hidden', !saisitCarburant);
   // Les véhicules sont gérés dans le classeur (FLOTTE_BANGUI), plus dans l'application.
   navAdmin.querySelector('[data-vue="vehicules"]').classList.add('hidden');
-  const vueAutorisee = vueActive === 'saisie' || (vueActive === 'donnees' && voitDonnees) || role === 'admin';
+  const vueAutorisee = vueActive === 'saisie' || (vueActive === 'donnees' && voitDonnees) ||
+    (vueActive === 'carburant' && saisitCarburant) || role === 'admin';
   if (!vueAutorisee) {
     afficherVue('saisie');
     return;
   }
   ecranSaisie.classList.toggle('hidden', !session || vueActive !== 'saisie');
-  vueAdmin.classList.toggle('hidden', !session || vueActive === 'saisie');
+  ecranCarburant.classList.toggle('hidden', !session || vueActive !== 'carburant');
+  vueAdmin.classList.toggle('hidden', !session || VUES_HORS_LIGNE.includes(vueActive));
 }
 
 function afficherVue(vue) {
   vueActive = vue;
   navAdmin.querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === vue));
   ecranSaisie.classList.toggle('hidden', !session || vue !== 'saisie');
-  vueAdmin.classList.toggle('hidden', !session || vue === 'saisie');
+  ecranCarburant.classList.toggle('hidden', !session || vue !== 'carburant');
+  vueAdmin.classList.toggle('hidden', !session || VUES_HORS_LIGNE.includes(vue));
   rafraichirAffichage();
 
   // Les listes d'une visite précédente ne sont jamais réaffichées : on repart du serveur.
@@ -69,6 +78,7 @@ function afficherVue(vue) {
   if (vue === 'conducteurs') ouvrirConducteurs();
   if (vue === 'vehicules') ouvrirVehicules();
   if (vue === 'donnees') ouvrirDonnees();
+  if (vue === 'carburant') afficherEcranCarburant();
   window.scrollTo({ top: 0 });
 }
 
@@ -77,8 +87,8 @@ navAdmin.addEventListener('click', (e) => {
   if (bouton) afficherVue(bouton.dataset.vue);
 });
 
-window.addEventListener('online', () => { if (vueActive !== 'saisie') afficherVue(vueActive); });
-window.addEventListener('offline', () => { if (vueActive !== 'saisie') afficherVue(vueActive); });
+window.addEventListener('online', () => { if (!VUES_HORS_LIGNE.includes(vueActive)) afficherVue(vueActive); });
+window.addEventListener('offline', () => { if (!VUES_HORS_LIGNE.includes(vueActive)) afficherVue(vueActive); });
 
 // ---------- Appels au script ----------
 

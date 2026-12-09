@@ -81,6 +81,7 @@ const boutonSynchro = $('btnSyncNow');
 const zoneMessage = $('alertBox');
 const ecranCode = $('loginScreen');
 const ecranSaisie = $('formScreen');
+const ecranCarburant = $('ecranCarburant');
 const ecranHistorique = $('historyScreen');
 const listeHistorique = $('historyList');
 const formulaireCode = $('loginForm');
@@ -181,13 +182,16 @@ async function rafraichirAffichage() {
     const texte = ligne.querySelector('div');
     const quand = new Date(saisie.dateSaisie).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
     const libelleStatut = { en_attente: 'En attente', envoyee: 'Envoyée', refusee: 'Refusée' }[saisie.statut];
-    texte.textContent = (saisie.typeTrajet || '') + ' · ' + saisie.kilometrage + ' km · ' + libelleStatut;
+    texte.textContent = saisie.module === 'carburant'
+      ? resumeCarburant(saisie) + ' · ' + libelleStatut
+      : (saisie.typeTrajet || '') + ' · ' + saisie.kilometrage + ' km · ' + libelleStatut;
     const detail = document.createElement('small');
-    detail.textContent = quand + ' · ' + saisie.vehicule + (saisie.erreur ? ' · ' + saisie.erreur : '');
+    const objet = saisie.module === 'carburant' && saisie.operation === 'approvisionnement' ? saisie.fournisseur : saisie.vehicule;
+    detail.textContent = quand + ' · ' + objet + (saisie.erreur ? ' · ' + saisie.erreur : '');
     texte.appendChild(detail);
     listeHistorique.appendChild(ligne);
   }
-  ecranHistorique.classList.toggle('hidden', recentes.length === 0 || !session || vueActive !== 'saisie');
+  ecranHistorique.classList.toggle('hidden', recentes.length === 0 || !session || !['saisie', 'carburant'].includes(vueActive));
 }
 
 function remplirListe(liste, valeurs, valeurParDefaut) {
@@ -227,7 +231,7 @@ formulaireSaisie.addEventListener('change', () => { formulaireTouche = true; });
 // marche sans réseau ; un trajet commencé sur un autre téléphone donne le formulaire normal.
 async function chercherTrajetOuvert() {
   const miennes = (await lireSaisies())
-    .filter((s) => s.conducteur === session.nom)
+    .filter((s) => s.module !== 'carburant' && s.conducteur === session.nom)
     .sort((a, b) => b.dateSaisie.localeCompare(a.dateSaisie));
   const derniere = miennes[0];
   if (!derniere || derniere.typeTrajet !== 'Début du trajet') return { ouvert: null, dernierVehicule: derniere ? derniere.vehicule : '' };
@@ -284,6 +288,14 @@ async function appelerScript(options, parametres = '') {
   } finally {
     clearTimeout(minuterie);
   }
+}
+
+// Les listes du carburant sont gardées avec la session : l'écran Carburant marche hors ligne comme la saisie des trajets.
+function sessionDepuis(code, reponse) {
+  return {
+    code: code, nom: reponse.conducteur, role: reponse.role, conducteurs: reponse.conducteurs,
+    vehicules: reponse.vehicules, carburant: reponse.carburant || null
+  };
 }
 
 function demanderReferentiel(code) {
@@ -370,7 +382,7 @@ formulaireCode.addEventListener('submit', async (e) => {
         return;
       }
       localStorage.removeItem('test_echecs_code');
-      session = { code: code, nom: reponse.conducteur, role: reponse.role, conducteurs: reponse.conducteurs, vehicules: reponse.vehicules };
+      session = sessionDepuis(code, reponse);
       await enregistrerConducteur(session);
       ouvrirSession();
       return;
@@ -496,7 +508,7 @@ formulaireSaisie.addEventListener('submit', async (e) => {
   }
 
   const saisies = await lireSaisies();
-  const dernierReleve = Math.max(0, ...saisies.filter((s) => s.vehicule === vehicule).map((s) => s.kilometrage));
+  const dernierReleve = Math.max(0, ...saisies.filter((s) => s.module !== 'carburant' && s.vehicule === vehicule).map((s) => s.kilometrage));
   if (kilometrage < dernierReleve &&
       !confirm('Le dernier relevé de ' + vehicule + ' sur ce téléphone est ' + dernierReleve + ' km. Confirmer ' + kilometrage + ' km ?')) {
     return;
@@ -668,10 +680,11 @@ async function mettreAJourReferentiel() {
       if (!reponse.temporaire) await revoquerSession(reponse);
       return;
     }
-    session = { code: session.code, nom: reponse.conducteur, role: reponse.role, conducteurs: reponse.conducteurs, vehicules: reponse.vehicules };
+    session = sessionDepuis(session.code, reponse);
     ecrireSession(session);
     await enregistrerConducteur(session);
     afficherEcranSaisie();
+    if (vueActive === 'carburant') afficherEcranCarburant();
   } catch (_) {
     // Le référentiel en cache reste valable jusqu'au prochain essai.
   }
