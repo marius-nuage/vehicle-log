@@ -531,7 +531,10 @@ async function ouvrirDonnees() {
     '<div class="bandeau-filtre" id="bandeauFiltre"></div>' +
     '<div id="listeSaisiesAdmin"></div>' +
     '<nav class="pagination hidden" id="paginationDonnees" aria-label="Pages"></nav>' +
-    '<button type="button" class="bouton-export" id="btnExporter">' + icone('i-list') + '<span>Exporter en Excel</span></button>';
+    '<button type="button" class="bouton-export" id="btnExporter">' + icone('i-list') + '<span>Exporter en Excel</span></button>' +
+    (['superviseur', 'admin'].includes(session.role)
+      ? '<button type="button" class="bouton-secondaire bouton-recalcul" id="btnRecalculer">' + icone('i-sync') + '<span>Recalculer les indicateurs du tableau de bord</span></button>'
+      : '');
 
   vueAdmin.querySelectorAll('[data-tuile]').forEach((tuile) => {
     tuile.onclick = () => choisirTuile(tuile.dataset.tuile);
@@ -556,6 +559,7 @@ async function ouvrirDonnees() {
     }, 600);
   };
   $('btnExporter').onclick = exporterExcel;
+  if ($('btnRecalculer')) $('btnRecalculer').onclick = recalculerIndicateurs;
   chargerSaisies();
 }
 
@@ -676,7 +680,8 @@ function carteSaisie(s, index) {
     '<span class="ligne-info">' + icone('i-pin') + echapper(s.destination) + '</span>' +
     '<span class="puces"><span class="puce">' + icone('i-gauge') + echapper(Number(s.kilometrage).toLocaleString('fr-FR')) + ' km</span>' +
     '<span class="puce">' + icone('i-fuel') + echapper(s.carburant) + '</span>' +
-    (s.commentaire ? '<span class="puce alerte">' + icone('i-alert') + 'Commentaire</span>' : '') + '</span>' +
+    (s.commentaire ? '<span class="puce alerte">' + icone('i-alert') + 'Commentaire</span>' : '') +
+    (s.corrigee ? '<span class="puce">' + icone('i-edit') + 'Corrigée</span>' : '') + '</span>' +
     (estEnRoute(s) ? puceDuree(s) : '') +
     '</span></button></li>';
 }
@@ -914,12 +919,15 @@ function ouvrirFicheSaisie(s) {
     ligne('Reçue le', s.dateReception) +
     ligne("Délai d'envoi", delaiEnvoi(s)) +
     ligne('Identifiant', s.id) +
+    (s.corrigee ? ligne('Correction', 'Saisie corrigée par un administrateur (détail dans APP_CORRECTIONS)') : '') +
     '</dl>' +
     (s.photo && s.photo.startsWith('https://')
       ? '<a class="lien-photo" href="' + echapper(s.photo) + '" target="_blank" rel="noopener">' + icone('i-camera') + 'Ouvrir la photo dans Google Drive</a>'
       : '') +
+    (session.role === 'admin' ? '<button type="button" class="bouton-secondaire" id="btnCorriger">' + icone('i-edit') + '<span>Corriger cette saisie</span></button>' : '') +
     '<button type="button" class="bouton-principal" data-fermer>Fermer</button>'
   );
+  if ($('btnCorriger')) $('btnCorriger').onclick = () => formulaireCorrection(s);
   if (!s.photoId) return;
   chargerPhoto(s.photoId, 'complete')
     .then((image) => {
@@ -934,4 +942,61 @@ function ouvrirFicheSaisie(s) {
       const zone = $('photoFiche');
       if (zone) zone.innerHTML = icone('i-alert') + '<p class="aide">Photo indisponible : ' + echapper(err.message) + '</p>';
     });
+}
+
+// ---------- Correction d'une saisie (administrateurs) ----------
+
+// Le conducteur et la date ne se corrigent pas : ce sont eux qui disent qui a déclaré quoi, et quand.
+function formulaireCorrection(s) {
+  const options = (valeurs, choisie) => valeurs.map((v) => '<option' + (v === choisie ? ' selected' : '') + '>' + echapper(v) + '</option>').join('');
+  const vehicules = session.vehicules.includes(s.vehicule) ? session.vehicules : [s.vehicule].concat(session.vehicules);
+  ouvrirModaleAdmin(
+    '<h2>Corriger la saisie</h2>' +
+    '<p class="aide">' + echapper(s.conducteur) + ' · ' + echapper(s.dateSaisie) + '. Chaque changement est enregistré avec votre nom et le motif.</p>' +
+    '<label class="etiquette" for="corType">Type</label><select id="corType">' + options(['Début du trajet', 'Fin du trajet'], s.typeTrajet) + '</select>' +
+    '<label class="etiquette" for="corVehicule">Véhicule</label><select id="corVehicule">' + options(vehicules, s.vehicule) + '</select>' +
+    '<label class="etiquette" for="corKm">Kilométrage</label><input type="number" id="corKm" inputmode="numeric" value="' + echapper(s.kilometrage) + '">' +
+    '<label class="etiquette" for="corDestination">Destination</label><input type="text" id="corDestination" value="' + echapper(s.destination) + '">' +
+    '<label class="etiquette" for="corCarburant">Carburant</label><select id="corCarburant">' + options(['Plein/ Full', '¾', '½', '¼', 'Vide/ Empty', 'Réserve / R'], s.carburant) + '</select>' +
+    '<label class="etiquette" for="corCommentaire">Commentaire</label><textarea id="corCommentaire" rows="2">' + echapper(s.commentaire) + '</textarea>' +
+    '<label class="etiquette requis" for="corMotif">Motif de la correction</label><input type="text" id="corMotif" placeholder="Ex. erreur de frappe sur le compteur">' +
+    '<p class="erreur-modale hidden"></p>' +
+    '<div class="boutons-modale"><button type="button" class="bouton-secondaire" data-fermer>Annuler</button>' +
+    '<button type="button" class="bouton-principal" id="corEnregistrer">Enregistrer la correction</button></div>'
+  );
+  const bouton = $('corEnregistrer');
+  bouton.onclick = () => executerDepuisModale(bouton, async () => {
+    const motif = $('corMotif').value.trim();
+    if (motif.length < 5) return erreurModale('Indiquez le motif de la correction.');
+    // Seuls les champs réellement changés partent : la trace ne contient que de vraies corrections.
+    const proposes = {
+      typeTrajet: $('corType').value, vehicule: $('corVehicule').value, kilometrage: Number($('corKm').value),
+      destination: $('corDestination').value.trim(), carburant: $('corCarburant').value, commentaire: $('corCommentaire').value.trim()
+    };
+    const champs = {};
+    Object.keys(proposes).forEach((cle) => { if (String(proposes[cle]) !== String(s[cle]).trim()) champs[cle] = proposes[cle]; });
+    if (!Object.keys(champs).length) return erreurModale('Aucune valeur modifiée.');
+    const reponse = await appelAdmin('admin.saisie.corriger', {
+      id: s.id, dateSaisie: s.dateSaisie, vehiculeAvant: s.vehicule, champs: champs, motif: motif
+    });
+    fermerModaleAdmin();
+    afficherMessage(reponse.nombre + ' valeur(s) corrigée(s). Le tableau de bord en tient compte.', 'success');
+    chargerSaisies();
+  });
+}
+
+async function recalculerIndicateurs() {
+  const bouton = $('btnRecalculer');
+  bouton.disabled = true;
+  changerTexteBouton(bouton, 'Calcul en cours...');
+  try {
+    const { resume } = await appelAdmin('admin.recalculer');
+    afficherMessage('Indicateurs à jour : ' + resume.nouvelles + ' nouvelle(s) alerte(s), ' + resume.ouvertes + ' mise(s) à jour, ' +
+      resume.cloturees + ' clôturée(s)' + (resume.nonRapproches ? ', ' + resume.nonRapproches + ' saisie(s) sans véhicule reconnu.' : '.'), 'success', 8000);
+  } catch (err) {
+    afficherMessage('Calcul impossible : ' + err.message);
+  } finally {
+    bouton.disabled = false;
+    changerTexteBouton(bouton, 'Recalculer les indicateurs du tableau de bord');
+  }
 }
