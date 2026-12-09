@@ -114,6 +114,14 @@
       </div>
 
       <form id="logForm" novalidate>
+        <div id="bandeauTrajet" class="carte bandeau-trajet hidden">
+          <svg class="ic"><use href="#i-flag"/></svg>
+          <div class="bandeau-texte">
+            <strong>Fin de votre trajet</strong>
+            <small id="resumeTrajet"></small>
+          </div>
+          <button type="button" id="btnAutreTrajet" class="bouton-discret">Autre trajet</button>
+        </div>
         <fieldset class="carte" id="carteTrajet">
           <legend class="etiquette requis"><svg class="ic"><use href="#i-start"/></svg>Type d'enregistrement du trajet</legend>
           <div class="choix-trajet">

@@ -210,7 +210,68 @@ function afficherEcranSaisie() {
   afficherAideCommentaire();
   ecranCode.classList.add('hidden');
   mettreAJourNavigation();
+  preparerFormulaire();
 }
+
+// ---------- Préremplissage du trajet ----------
+
+// Au-delà, un « Début » sans « Fin » est un oubli : on ne propose plus de le terminer.
+const DUREE_MAX_TRAJET_H = 48;
+let trajetOuvert = null;
+// La synchronisation réaffiche cet écran toutes les minutes : sans ce drapeau, elle écraserait une saisie en cours.
+let formulaireTouche = false;
+formulaireSaisie.addEventListener('input', () => { formulaireTouche = true; });
+formulaireSaisie.addEventListener('change', () => { formulaireTouche = true; });
+
+// Le dernier mouvement de la personne sur ce téléphone. Il est gardé hors ligne, donc le préremplissage
+// marche sans réseau ; un trajet commencé sur un autre téléphone donne le formulaire normal.
+async function chercherTrajetOuvert() {
+  const miennes = (await lireSaisies())
+    .filter((s) => s.conducteur === session.nom)
+    .sort((a, b) => b.dateSaisie.localeCompare(a.dateSaisie));
+  const derniere = miennes[0];
+  if (!derniere || derniere.typeTrajet !== 'Début du trajet') return { ouvert: null, dernierVehicule: derniere ? derniere.vehicule : '' };
+  const heures = (Date.now() - new Date(derniere.dateSaisie).getTime()) / 3600000;
+  return { ouvert: heures <= DUREE_MAX_TRAJET_H ? derniere : null, dernierVehicule: derniere.vehicule };
+}
+
+function cocher(nom, valeur) {
+  const choix = document.querySelector('input[name="' + nom + '"][value="' + valeur + '"]');
+  if (choix) choix.checked = true;
+}
+
+// Ce qui ne change pas entre le départ et l'arrivée est repris ; le kilométrage et le carburant,
+// qui se mesurent, restent toujours à remplir : une valeur reprise par défaut finirait par être fausse.
+async function preparerFormulaire() {
+  if (!session || formulaireTouche) return;
+  const { ouvert, dernierVehicule } = await chercherTrajetOuvert();
+  trajetOuvert = ouvert && session.vehicules.includes(ouvert.vehicule) ? ouvert : null;
+  $('bandeauTrajet').classList.toggle('hidden', !trajetOuvert);
+  if (trajetOuvert) {
+    cocher('typeTrajet', 'Fin du trajet');
+    listeVehicules.value = trajetOuvert.vehicule;
+    champDestination.value = trajetOuvert.destination;
+    champKilometrage.placeholder = 'Départ : ' + trajetOuvert.kilometrage.toLocaleString('fr-FR') + ' km';
+    const heure = new Date(trajetOuvert.dateSaisie).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    $('resumeTrajet').textContent = trajetOuvert.vehicule + ' · parti à ' + heure + ' vers ' + trajetOuvert.destination +
+      '. Indiquez le kilométrage et le carburant à l\'arrivée.';
+    return;
+  }
+  cocher('typeTrajet', 'Début du trajet');
+  // Un conducteur reprend le plus souvent le même véhicule : on le propose, il reste modifiable.
+  if (!listeVehicules.value && session.vehicules.includes(dernierVehicule)) listeVehicules.value = dernierVehicule;
+  champKilometrage.placeholder = 'Ex. 154200';
+}
+
+$('btnAutreTrajet').addEventListener('click', () => {
+  trajetOuvert = null;
+  formulaireTouche = true;
+  formulaireSaisie.reset();
+  champConducteur.value = session.nom;
+  champKilometrage.placeholder = 'Ex. 154200';
+  $('bandeauTrajet').classList.add('hidden');
+  cocher('typeTrajet', 'Début du trajet');
+});
 
 // ---------- Réseau ----------
 
@@ -331,6 +392,9 @@ function ouvrirSession() {
   ecrireSession(session);
   zoneMessage.classList.add('hidden');
   champCode.value = '';
+  // Nouvelle personne connectée : le formulaire repart vierge et se préremplit pour elle.
+  formulaireSaisie.reset();
+  formulaireTouche = false;
   afficherEcranSaisie();
 }
 
@@ -417,6 +481,12 @@ formulaireSaisie.addEventListener('submit', async (e) => {
   else if (!Number.isInteger(kilometrage) || kilometrage <= 0) champsManquants.push(['carteKilometrage', 'Kilométrage actuel', 'Le kilométrage doit être un nombre entier, sans virgule ni espace.']);
   if (!destination) champsManquants.push(['carteDestination', 'Destination du déplacement', 'Indiquez la destination.']);
   if (!carburant) champsManquants.push(['carteCarburant', 'Niveau de carburant', 'Choisissez le niveau de carburant.']);
+  // À la fin d'un trajet connu, le compteur ne peut pas avoir reculé depuis le départ.
+  const finDuTrajetOuvert = trajetOuvert && typeTrajet && typeTrajet.value === 'Fin du trajet' && vehicule === trajetOuvert.vehicule;
+  if (finDuTrajetOuvert && Number.isInteger(kilometrage) && kilometrage > 0 && kilometrage < trajetOuvert.kilometrage) {
+    champsManquants.push(['carteKilometrage', 'Kilométrage actuel', 'Le compteur ne peut pas être inférieur au départ (' +
+      trajetOuvert.kilometrage.toLocaleString('fr-FR') + ' km).']);
+  }
   if (vehicule === VEHICULE_AUTRE && !commentaire) champsManquants.push(['carteCommentaire', 'Commentaire', 'Véhicule « Autre » : indiquez ici l\'immatriculation et le modèle.']);
 
   effacerErreurs();
@@ -462,6 +532,8 @@ formulaireSaisie.addEventListener('submit', async (e) => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   afficherMessage('Saisie enregistrée sur le téléphone.', 'success');
   await rafraichirAffichage();
+  formulaireTouche = false;
+  await preparerFormulaire();
   if (navigator.onLine) synchroniser(true);
 });
 

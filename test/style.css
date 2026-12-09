@@ -147,6 +147,12 @@ h1 { font-size: 1.2rem; font-weight: 600; }
 
 /* Invitation à installer l'application, masquée quand elle est déjà installée */
 
+.bandeau-trajet { display: flex; align-items: center; gap: 12px; border: 1px solid var(--bleu); background: var(--bleu-clair); }
+.bandeau-trajet > .ic { width: 24px; height: 24px; flex: none; color: var(--bleu-fonce); }
+.bandeau-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bandeau-texte strong { color: var(--bleu-fonce); }
+.bandeau-texte small { color: var(--texte-doux); }
+
 .carte-installation { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--bleu); background: var(--bleu-clair); }
 .installation-icone { width: 26px; height: 26px; flex: none; color: var(--bleu-fonce); }
 .installation-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
