@@ -73,6 +73,15 @@
     <img class="banniere" src="banniere.webp" alt="UNOPS Bangui, Daily Vehicle Log" width="1156" height="370">
     <div id="alertBox" class="notification hidden" role="status"></div>
 
+    <div id="carteMiseAJour" class="carte carte-installation hidden">
+      <svg class="ic installation-icone"><use href="#i-sync"/></svg>
+      <div class="installation-texte">
+        <strong>Nouvelle version disponible</strong>
+        <small>Terminez la saisie en cours avant de recharger.</small>
+      </div>
+      <button type="button" id="btnRecharger" class="bouton-installer">Recharger</button>
+    </div>
+
     <div id="carteInstallation" class="carte carte-installation hidden">
       <svg class="ic installation-icone"><use href="#i-download"/></svg>
       <div class="installation-texte">

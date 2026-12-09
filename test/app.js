@@ -103,12 +103,30 @@ const boutonEnregistrer = $('btnSubmit');
 const modaleErreurs = $('modaleErreurs');
 const listeModale = $('modaleListe');
 
+// ---------- Mise à jour de l'application ----------
+
+// Les fichiers sont servis depuis le téléphone : une nouvelle version s'installe en arrière-plan
+// mais l'écran ouvert reste l'ancien. On le signale au lieu de recharger d'office, ce qui effacerait une saisie en cours.
+function surveillerMiseAJour() {
+  // Sans version déjà en place, c'est la première installation : rien de nouveau à annoncer.
+  const versionPrecedente = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (versionPrecedente) $('carteMiseAJour').classList.remove('hidden');
+  });
+  navigator.serviceWorker.register('./sw.js').then((inscription) => {
+    // Une application laissée ouverte toute la journée ne recharge jamais sa page : on vérifie au retour à l'écran.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') inscription.update().catch(() => {});
+    });
+  }).catch(console.error);
+}
+
+$('btnRecharger').addEventListener('click', () => window.location.reload());
+
 // ---------- Démarrage ----------
 
 window.addEventListener('DOMContentLoaded', async () => {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(console.error);
-  }
+  if ('serviceWorker' in navigator) surveillerMiseAJour();
   // Sans cette demande, Android peut vider IndexedDB quand le téléphone manque d'espace.
   if (navigator.storage && navigator.storage.persist) {
     navigator.storage.persist();
