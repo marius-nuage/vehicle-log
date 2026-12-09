@@ -1,0 +1,15 @@
+{
+  "name": "TEST Logistique - UNOPS Bangui",
+  "short_name": "TEST Logistique",
+  "description": "Suivi quotidien hors ligne des véhicules du bureau UNOPS Bangui",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef4fc",
+  "theme_color": "#2b5cad",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
