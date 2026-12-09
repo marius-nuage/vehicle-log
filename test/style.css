@@ -800,3 +800,4 @@ button.saisie-admin { margin-bottom: 0; padding: 12px; }
   body.impression-codes .modale { position: static; background: none; }
   body.impression-codes .modale-boite { max-height: none; overflow: visible; }
 }
+.avertissement-conduite { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--orange-clair); color: var(--orange); font-weight: 600; }

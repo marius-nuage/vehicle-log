@@ -214,6 +214,18 @@ async function ouvrirConducteurs() {
   dessinerConducteurs();
 }
 
+// Même règle que le serveur : Staff ID d'abord, puis le nom.
+function ficheConduite(staffId, nom) {
+  return (staffId && adminPersonnel.find((p) => p.staffId === staffId))
+    || adminPersonnel.find((p) => p.nom.toLowerCase() === String(nom).toLowerCase()) || null;
+}
+
+function conduiteRefusee(conducteur) {
+  if (conducteur.role !== 'conducteur') return false;
+  const fiche = ficheConduite(conducteur.staffId, conducteur.nom);
+  return !fiche || String(fiche.autoriseConduire).trim().toLowerCase() !== 'oui';
+}
+
 function dessinerConducteurs() {
   const filtre = ($('rechercheConducteur').value || '').trim().toLowerCase();
   const liste = adminConducteurs
@@ -226,7 +238,10 @@ function dessinerConducteurs() {
     '<span class="pastille' + (c.role === 'admin' ? ' admin' : '') + '">' + icone(c.role === 'admin' ? 'i-shield' : 'i-user') + '</span>' +
     '<span class="ligne-texte"><strong>' + echapper(c.nom) + '</strong>' +
     '<small>' + libelleCourtRole(c.role) + (c.staffId ? ' · ' + echapper(c.staffId) : '') + ' · code ' + echapper(c.code) + '</small></span>' +
-    '<span class="etat ' + (c.actif ? 'actif' : 'inactif') + '">' + (c.actif ? 'Actif' : 'Inactif') + '</span>' +
+    // Un accès Conducteur ouvert avant le retrait de l'autorisation existe encore, mais la connexion est refusée.
+    (c.actif && conduiteRefusee(c)
+      ? '<span class="etat inactif">Non autorisé</span>'
+      : '<span class="etat ' + (c.actif ? 'actif' : 'inactif') + '">' + (c.actif ? 'Actif' : 'Inactif') + '</span>') +
     '</button></li>'
   ).join('') || '<li class="aide">Aucun résultat.</li>';
   $('listeConducteursAdmin').querySelectorAll('.ligne-admin').forEach((b) => {
@@ -244,6 +259,7 @@ function formulaireConducteur(conducteur) {
     '<datalist id="listePersonnel">' + adminPersonnel.map((p) => '<option value="' + echapper(p.nom) + '">' +
       echapper([p.staffId, p.fonction, p.autoriseConduire === 'Oui' ? 'autorisé à conduire' : ''].filter(Boolean).join(' · ')) + '</option>').join('') + '</datalist>' +
     '<p class="aide">Choisissez le nom dans STAFF_MASTER : l\'accès est relié à la fiche du personnel.</p>' +
+    '<p class="aide avertissement-conduite hidden" id="admConduite"></p>' +
     '<label class="etiquette" for="admRole">Rôle</label>' +
     '<select id="admRole"' + (estMoi ? ' disabled' : '') + '>' +
     Object.keys(LIBELLES_ROLES).map((r) => '<option value="' + r + '">' + LIBELLES_ROLES[r] + '</option>').join('') + '</select>' +
@@ -258,6 +274,23 @@ function formulaireConducteur(conducteur) {
     '<button type="button" class="bouton-principal" id="admEnregistrer">Enregistrer</button></div>'
   );
   $('admRole').value = nouveau ? 'conducteur' : conducteur.role;
+
+  // Prévient avant l'envoi : le serveur refuserait de toute façon un conducteur non autorisé.
+  const verifierConduite = () => {
+    const nom = $('admNom').value.trim();
+    const role = $('admRole').value;
+    const avertissement = $('admConduite');
+    const refuse = nom && conduiteRefusee({ role: role, nom: nom, staffId: nouveau ? '' : conducteur.staffId });
+    avertissement.classList.toggle('hidden', !refuse);
+    if (refuse) {
+      avertissement.textContent = ficheConduite(nouveau ? '' : conducteur.staffId, nom)
+        ? 'Pas autorisé à conduire dans STAFF_MASTER : le rôle Conducteur sera refusé.'
+        : 'Absent de STAFF_MASTER : le rôle Conducteur sera refusé.';
+    }
+  };
+  $('admNom').addEventListener('input', verifierConduite);
+  $('admRole').addEventListener('change', verifierConduite);
+  verifierConduite();
 
   const boutonEnregistrer = $('admEnregistrer');
   boutonEnregistrer.onclick = () => executerDepuisModale(boutonEnregistrer, async () => {
