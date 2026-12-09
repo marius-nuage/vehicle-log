@@ -1,6 +1,6 @@
 // Changer ce numéro à chaque modification d'un fichier de l'application :
 // c'est ce qui force les téléphones à télécharger la nouvelle version.
-const VERSION_CACHE = 'vehicle-log-v14';
+const VERSION_CACHE = 'vehicle-log-v15';
 
 const FICHIERS_APPLICATION = [
   './',
@@ -24,7 +24,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cles) =>
-      Promise.all(cles.filter((cle) => cle !== VERSION_CACHE).map((cle) => caches.delete(cle)))
+      // L'application en service et la version de test partagent le site : chacune ne supprime que ses propres caches.
+      Promise.all(cles.filter((cle) => cle.startsWith('vehicle-log-') && cle !== VERSION_CACHE).map((cle) => caches.delete(cle)))
     )
   );
   self.clients.claim();
