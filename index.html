@@ -73,6 +73,15 @@
     <img class="banniere" src="banniere.webp" alt="UNOPS Bangui, Daily Vehicle Log" width="1156" height="370">
     <div id="alertBox" class="notification hidden" role="status"></div>
 
+    <div id="carteMiseAJour" class="carte carte-installation hidden">
+      <svg class="ic installation-icone"><use href="#i-sync"/></svg>
+      <div class="installation-texte">
+        <strong>Nouvelle version disponible</strong>
+        <small>Terminez la saisie en cours avant de recharger.</small>
+      </div>
+      <button type="button" id="btnRecharger" class="bouton-installer">Recharger</button>
+    </div>
+
     <div id="carteInstallation" class="carte carte-installation hidden">
       <svg class="ic installation-icone"><use href="#i-download"/></svg>
       <div class="installation-texte">
@@ -94,7 +103,8 @@
 
     <nav id="navAdmin" class="onglets hidden" aria-label="Navigation administrateur">
       <button type="button" data-vue="saisie" class="actif"><svg class="ic"><use href="#i-edit"/></svg><span>Saisie</span></button>
-      <button type="button" data-vue="conducteurs"><svg class="ic"><use href="#i-users"/></svg><span>Conducteurs</span></button>
+      <button type="button" data-vue="carburant"><svg class="ic"><use href="#i-fuel"/></svg><span>Carburant</span></button>
+      <button type="button" data-vue="conducteurs"><svg class="ic"><use href="#i-users"/></svg><span>Accès</span></button>
       <button type="button" data-vue="vehicules"><svg class="ic"><use href="#i-car"/></svg><span>Véhicules</span></button>
       <button type="button" data-vue="donnees"><svg class="ic"><use href="#i-chart"/></svg><span>Données</span></button>
     </nav>
@@ -114,6 +124,14 @@
       </div>
 
       <form id="logForm" novalidate>
+        <div id="bandeauTrajet" class="carte bandeau-trajet hidden">
+          <svg class="ic"><use href="#i-flag"/></svg>
+          <div class="bandeau-texte">
+            <strong>Fin de votre trajet</strong>
+            <small id="resumeTrajet"></small>
+          </div>
+          <button type="button" id="btnAutreTrajet" class="bouton-discret">Autre trajet</button>
+        </div>
         <fieldset class="carte" id="carteTrajet">
           <legend class="etiquette requis"><svg class="ic"><use href="#i-start"/></svg>Type d'enregistrement du trajet</legend>
           <div class="choix-trajet">
@@ -185,6 +203,77 @@
       </form>
     </section>
 
+    <section id="ecranCarburant" class="hidden">
+      <form id="formulaireCarburant" novalidate>
+        <fieldset class="carte" id="carteOperation">
+          <legend class="etiquette requis"><svg class="ic"><use href="#i-fuel"/></svg>Type d'opération</legend>
+          <div class="choix-trajet">
+            <label class="option-trajet debut">
+              <input type="radio" name="operation" value="service">
+              <svg class="ic grand"><use href="#i-car"/></svg><span>Service de carburant</span>
+            </label>
+            <label class="option-trajet fin">
+              <input type="radio" name="operation" value="approvisionnement">
+              <svg class="ic grand"><use href="#i-download"/></svg><span>Approvisionnement</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="blocService" class="hidden">
+          <fieldset class="carte" id="carteLieu">
+            <legend class="etiquette requis"><svg class="ic"><use href="#i-pin"/></svg>Lieu de service</legend>
+            <div class="choix-simples">
+              <label><input type="radio" name="lieu" value="Bureau"> Bureau</label>
+              <label><input type="radio" name="lieu" value="Station-service"> Station-service</label>
+            </div>
+          </fieldset>
+          <div class="carte" id="carteVehiculeCarburant">
+            <label for="vehiculeCarburant" class="etiquette requis"><svg class="ic"><use href="#i-car"/></svg>Véhicule ou équipement</label>
+            <select id="vehiculeCarburant"></select>
+            <input type="text" id="equipementCarburant" class="hidden" placeholder="Ex. groupe électrogène du bureau">
+          </div>
+          <div class="carte" id="carteQuantiteServie">
+            <label for="quantiteServie" class="etiquette requis"><svg class="ic"><use href="#i-fuel"/></svg>Quantité servie (L)</label>
+            <input type="number" id="quantiteServie" inputmode="decimal" min="0.1" step="0.1" placeholder="Ex. 50">
+          </div>
+          <div class="carte" id="carteCompteur">
+            <label for="compteurCarburant" class="etiquette requis"><svg class="ic"><use href="#i-gauge"/></svg>Compteur horaire ou kilométrique</label>
+            <input type="number" id="compteurCarburant" inputmode="numeric" min="1" step="1" placeholder="Ex. 50038">
+          </div>
+          <div class="carte" id="carteChauffeur">
+            <label for="chauffeurCarburant" class="etiquette requis"><svg class="ic"><use href="#i-user"/></svg>Chauffeur ou opérateur</label>
+            <input type="text" id="chauffeurCarburant" list="listeChauffeurs" autocomplete="off" placeholder="Nom de la personne servie">
+            <datalist id="listeChauffeurs"></datalist>
+          </div>
+        </div>
+
+        <div id="blocApprovisionnement" class="hidden">
+          <div class="carte" id="carteQuantiteAppro">
+            <label for="quantiteAppro" class="etiquette requis"><svg class="ic"><use href="#i-fuel"/></svg>Quantité approvisionnée (L)</label>
+            <input type="number" id="quantiteAppro" inputmode="decimal" min="1" step="1" placeholder="Ex. 1500">
+          </div>
+          <div class="carte" id="carteFournisseur">
+            <label for="fournisseurCarburant" class="etiquette requis"><svg class="ic"><use href="#i-car"/></svg>Fournisseur ou provenance</label>
+            <input type="text" id="fournisseurCarburant" list="listeFournisseurs" autocomplete="off" placeholder="Ex. TRADEX">
+            <datalist id="listeFournisseurs"></datalist>
+          </div>
+          <div class="carte" id="carteReference">
+            <label for="referenceBon" class="etiquette"><svg class="ic"><use href="#i-list"/></svg>Référence du bon de livraison</label>
+            <input type="text" id="referenceBon" placeholder="Ex. 2327">
+          </div>
+          <div class="carte" id="carteProjet">
+            <label for="projetCarburant" class="etiquette requis"><svg class="ic"><use href="#i-chart"/></svg>Projet impliqué</label>
+            <input type="text" id="projetCarburant" list="listeProjets" autocomplete="off" placeholder="Ex. PURIC">
+            <datalist id="listeProjets"></datalist>
+          </div>
+        </div>
+
+        <button type="submit" class="bouton-principal" id="btnEnregistrerCarburant">
+          <svg class="ic"><use href="#i-save"/></svg><span>Enregistrer l'opération</span>
+        </button>
+      </form>
+    </section>
+
     <section id="historyScreen" class="carte hidden">
       <div class="carte-titre"><svg class="ic"><use href="#i-list"/></svg><h2>Dernières saisies sur ce téléphone</h2></div>
       <ul id="historyList" class="historique"></ul>
@@ -216,5 +305,6 @@
 
   <script src="app.js"></script>
   <script src="admin.js"></script>
+  <script src="carburant.js"></script>
 </body>
 </html>

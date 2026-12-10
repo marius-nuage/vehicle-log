@@ -147,6 +147,15 @@ h1 { font-size: 1.2rem; font-weight: 600; }
 
 /* Invitation à installer l'application, masquée quand elle est déjà installée */
 
+.bouton-recalcul { width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.bouton-recalcul .ic { width: 16px; height: 16px; }
+
+.bandeau-trajet { display: flex; align-items: center; gap: 12px; border: 1px solid var(--bleu); background: var(--bleu-clair); }
+.bandeau-trajet > .ic { width: 24px; height: 24px; flex: none; color: var(--bleu-fonce); }
+.bandeau-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bandeau-texte strong { color: var(--bleu-fonce); }
+.bandeau-texte small { color: var(--texte-doux); }
+
 .carte-installation { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--bleu); background: var(--bleu-clair); }
 .installation-icone { width: 26px; height: 26px; flex: none; color: var(--bleu-fonce); }
 .installation-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -791,3 +800,8 @@ button.saisie-admin { margin-bottom: 0; padding: 12px; }
   body.impression-codes .modale { position: static; background: none; }
   body.impression-codes .modale-boite { max-height: none; overflow: visible; }
 }
+.avertissement-conduite { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--orange-clair); color: var(--orange); font-weight: 600; }
+.choix-simples { display: flex; gap: 10px; flex-wrap: wrap; }
+.choix-simples label { flex: 1; min-width: 130px; display: flex; align-items: center; gap: 8px; padding: 12px; border: 1.5px solid #d5dbe5; border-radius: 12px; font-weight: 600; }
+.choix-simples label:has(input:checked) { border-color: var(--bleu-fonce); background: var(--bleu-clair); color: var(--bleu-fonce); }
+#equipementCarburant { margin-top: 8px; }

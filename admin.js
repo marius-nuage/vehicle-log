@@ -6,6 +6,24 @@
 
 let vueActive = 'saisie';
 let adminConducteurs = [];
+let adminPersonnel = [];
+
+// Libellés des rôles fixés avec la logistique : chacun ne voit que les écrans de sa responsabilité.
+const LIBELLES_ROLES = {
+  conducteur: 'Conducteur (Daily Vehicle Log seulement)',
+  operations: 'Logistics Operations (saisie et données)',
+  superviseur: 'Logistics Supervisor (consultation et exports)',
+  admin: 'Administrateur (tout, accès et paramétrage)'
+};
+const ROLES_DONNEES = ['operations', 'superviseur', 'admin'];
+// Même liste que ROLES_CARBURANT dans le script.
+const ROLES_SAISIE_CARBURANT = ['operations', 'admin'];
+// Écrans qui marchent hors ligne : ils ne passent pas par vueAdmin, qui charge tout depuis le serveur.
+const VUES_HORS_LIGNE = ['saisie', 'carburant'];
+
+function libelleCourtRole(role) {
+  return { conducteur: 'Conducteur', operations: 'Operations', superviseur: 'Supervisor', admin: 'Administrateur' }[role] || role;
+}
 let adminVehicules = [];
 let adminEmailsAlerte = [];
 
@@ -26,21 +44,31 @@ function echapper(texte) {
 
 // Appelée à chaque synchronisation : elle ne recharge pas l'écran admin ouvert, elle ajuste seulement ce qui est visible.
 function mettreAJourNavigation() {
-  const estAdmin = !!session && session.role === 'admin';
-  navAdmin.classList.toggle('hidden', !estAdmin);
-  if (!estAdmin && vueActive !== 'saisie') {
+  const role = session ? session.role : '';
+  const voitDonnees = ROLES_DONNEES.includes(role);
+  navAdmin.classList.toggle('hidden', !voitDonnees);
+  navAdmin.querySelector('[data-vue="conducteurs"]').classList.toggle('hidden', role !== 'admin');
+  const saisitCarburant = ROLES_SAISIE_CARBURANT.includes(role);
+  navAdmin.querySelector('[data-vue="carburant"]').classList.toggle('hidden', !saisitCarburant);
+  // Les véhicules sont gérés dans le classeur (FLOTTE_BANGUI), plus dans l'application.
+  navAdmin.querySelector('[data-vue="vehicules"]').classList.add('hidden');
+  const vueAutorisee = vueActive === 'saisie' || (vueActive === 'donnees' && voitDonnees) ||
+    (vueActive === 'carburant' && saisitCarburant) || role === 'admin';
+  if (!vueAutorisee) {
     afficherVue('saisie');
     return;
   }
   ecranSaisie.classList.toggle('hidden', !session || vueActive !== 'saisie');
-  vueAdmin.classList.toggle('hidden', !session || vueActive === 'saisie');
+  ecranCarburant.classList.toggle('hidden', !session || vueActive !== 'carburant');
+  vueAdmin.classList.toggle('hidden', !session || VUES_HORS_LIGNE.includes(vueActive));
 }
 
 function afficherVue(vue) {
   vueActive = vue;
   navAdmin.querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === vue));
   ecranSaisie.classList.toggle('hidden', !session || vue !== 'saisie');
-  vueAdmin.classList.toggle('hidden', !session || vue === 'saisie');
+  ecranCarburant.classList.toggle('hidden', !session || vue !== 'carburant');
+  vueAdmin.classList.toggle('hidden', !session || VUES_HORS_LIGNE.includes(vue));
   rafraichirAffichage();
 
   // Les listes d'une visite précédente ne sont jamais réaffichées : on repart du serveur.
@@ -50,6 +78,7 @@ function afficherVue(vue) {
   if (vue === 'conducteurs') ouvrirConducteurs();
   if (vue === 'vehicules') ouvrirVehicules();
   if (vue === 'donnees') ouvrirDonnees();
+  if (vue === 'carburant') afficherEcranCarburant();
   window.scrollTo({ top: 0 });
 }
 
@@ -58,8 +87,8 @@ navAdmin.addEventListener('click', (e) => {
   if (bouton) afficherVue(bouton.dataset.vue);
 });
 
-window.addEventListener('online', () => { if (vueActive !== 'saisie') afficherVue(vueActive); });
-window.addEventListener('offline', () => { if (vueActive !== 'saisie') afficherVue(vueActive); });
+window.addEventListener('online', () => { if (!VUES_HORS_LIGNE.includes(vueActive)) afficherVue(vueActive); });
+window.addEventListener('offline', () => { if (!VUES_HORS_LIGNE.includes(vueActive)) afficherVue(vueActive); });
 
 // ---------- Appels au script ----------
 
@@ -96,8 +125,14 @@ function afficherErreurChargement(err, relancer) {
 async function chargerReferentiels() {
   const reponse = await appelAdmin('admin.referentiels');
   adminConducteurs = reponse.conducteurs;
-  adminVehicules = reponse.vehicules;
+  adminPersonnel = reponse.personnel || [];
   adminEmailsAlerte = reponse.emailsAlerte || [];
+}
+
+async function chargerListesDonnees() {
+  const reponse = await appelAdmin('admin.listes');
+  adminVehicules = reponse.vehicules.map((nom) => ({ nom: nom }));
+  adminConducteurs = reponse.conducteurs.map((nom) => ({ nom: nom }));
 }
 
 // ---------- Fenêtre de formulaire ----------
@@ -189,6 +224,23 @@ async function ouvrirConducteurs() {
   dessinerConducteurs();
 }
 
+// Même règle que le serveur : Staff ID d'abord, puis le nom.
+function ficheConduite(staffId, nom) {
+  return (staffId && adminPersonnel.find((p) => p.staffId === staffId))
+    || adminPersonnel.find((p) => p.nom.toLowerCase() === String(nom).toLowerCase()) || null;
+}
+
+// Mêmes règles que le script : « Non » ferme l'accès ; un nouvel accès Conducteur demande en plus une fiche.
+function conduiteInterdite(fiche) {
+  return !!fiche && String(fiche.autoriseConduire).trim().toLowerCase() === 'non';
+}
+
+function conduiteRefusee(conducteur) {
+  if (conducteur.role !== 'conducteur') return false;
+  const fiche = ficheConduite(conducteur.staffId, conducteur.nom);
+  return !fiche || conduiteInterdite(fiche);
+}
+
 function dessinerConducteurs() {
   const filtre = ($('rechercheConducteur').value || '').trim().toLowerCase();
   const liste = adminConducteurs
@@ -200,8 +252,11 @@ function dessinerConducteurs() {
     '<li><button type="button" class="ligne-admin" data-code="' + echapper(c.code) + '">' +
     '<span class="pastille' + (c.role === 'admin' ? ' admin' : '') + '">' + icone(c.role === 'admin' ? 'i-shield' : 'i-user') + '</span>' +
     '<span class="ligne-texte"><strong>' + echapper(c.nom) + '</strong>' +
-    '<small>' + (c.role === 'admin' ? 'Administrateur' : 'Conducteur') + ' · code ' + echapper(c.code) + '</small></span>' +
-    '<span class="etat ' + (c.actif ? 'actif' : 'inactif') + '">' + (c.actif ? 'Actif' : 'Inactif') + '</span>' +
+    '<small>' + libelleCourtRole(c.role) + (c.staffId ? ' · ' + echapper(c.staffId) : '') + ' · code ' + echapper(c.code) + '</small></span>' +
+    // Un accès Conducteur ouvert avant le retrait de l'autorisation existe encore, mais la connexion est refusée.
+    (c.actif && c.role === 'conducteur' && conduiteInterdite(ficheConduite(c.staffId, c.nom))
+      ? '<span class="etat inactif">Non autorisé</span>'
+      : '<span class="etat ' + (c.actif ? 'actif' : 'inactif') + '">' + (c.actif ? 'Actif' : 'Inactif') + '</span>') +
     '</button></li>'
   ).join('') || '<li class="aide">Aucun résultat.</li>';
   $('listeConducteursAdmin').querySelectorAll('.ligne-admin').forEach((b) => {
@@ -215,15 +270,18 @@ function formulaireConducteur(conducteur) {
   ouvrirModaleAdmin(
     '<h2>' + (nouveau ? 'Ajouter une personne' : 'Modifier ' + echapper(conducteur.nom)) + '</h2>' +
     '<label class="etiquette requis" for="admNom">Nom complet</label>' +
-    '<input type="text" id="admNom" value="' + (nouveau ? '' : echapper(conducteur.nom)) + '">' +
+    '<input type="text" id="admNom" list="listePersonnel" autocomplete="off" value="' + (nouveau ? '' : echapper(conducteur.nom)) + '">' +
+    '<datalist id="listePersonnel">' + adminPersonnel.map((p) => '<option value="' + echapper(p.nom) + '">' +
+      echapper([p.staffId, p.fonction, p.autoriseConduire === 'Oui' ? 'autorisé à conduire' : ''].filter(Boolean).join(' · ')) + '</option>').join('') + '</datalist>' +
+    '<p class="aide">Choisissez le nom dans STAFF_MASTER : l\'accès est relié à la fiche du personnel.</p>' +
+    '<p class="aide avertissement-conduite hidden" id="admConduite"></p>' +
     '<label class="etiquette" for="admRole">Rôle</label>' +
     '<select id="admRole"' + (estMoi ? ' disabled' : '') + '>' +
-    '<option value="conducteur">Conducteur (formulaire seulement)</option>' +
-    '<option value="admin">Administrateur (formulaire et gestion)</option></select>' +
+    Object.keys(LIBELLES_ROLES).map((r) => '<option value="' + r + '">' + LIBELLES_ROLES[r] + '</option>').join('') + '</select>' +
     (nouveau ? '' :
       '<label class="case"><input type="checkbox" id="admActif"' + (conducteur.actif ? ' checked' : '') + (estMoi ? ' disabled' : '') + '> Compte actif</label>' +
       '<label class="case"><input type="checkbox" id="admNouveauCode"> Générer un nouveau code (l\'ancien ne marchera plus)</label>') +
-    '<p class="aide">' + (nouveau ? 'Le code est créé automatiquement : 6 chiffres pour un conducteur, 8 pour un administrateur.' : 'Code actuel : ' + echapper(conducteur.code)) + '</p>' +
+    '<p class="aide">' + (nouveau ? 'Le code personnel à 8 chiffres est créé automatiquement.' : 'Code actuel : ' + echapper(conducteur.code)) + '</p>' +
     '<p class="erreur-modale hidden"></p>' +
     '<div class="boutons-modale">' +
     (nouveau || estMoi ? '' : '<button type="button" class="bouton-danger-discret" id="admSupprimer">' + icone('i-trash') + '</button>') +
@@ -231,6 +289,23 @@ function formulaireConducteur(conducteur) {
     '<button type="button" class="bouton-principal" id="admEnregistrer">Enregistrer</button></div>'
   );
   $('admRole').value = nouveau ? 'conducteur' : conducteur.role;
+
+  // Prévient avant l'envoi : le serveur refuserait de toute façon un conducteur non autorisé.
+  const verifierConduite = () => {
+    const nom = $('admNom').value.trim();
+    const role = $('admRole').value;
+    const avertissement = $('admConduite');
+    const refuse = nom && conduiteRefusee({ role: role, nom: nom, staffId: nouveau ? '' : conducteur.staffId });
+    avertissement.classList.toggle('hidden', !refuse);
+    if (refuse) {
+      avertissement.textContent = ficheConduite(nouveau ? '' : conducteur.staffId, nom)
+        ? 'Marqué « Non » dans STAFF_MASTER : le rôle Conducteur sera refusé.'
+        : 'Absent de STAFF_MASTER : le rôle Conducteur sera refusé.';
+    }
+  };
+  $('admNom').addEventListener('input', verifierConduite);
+  $('admRole').addEventListener('change', verifierConduite);
+  verifierConduite();
 
   const boutonEnregistrer = $('admEnregistrer');
   boutonEnregistrer.onclick = () => executerDepuisModale(boutonEnregistrer, async () => {
@@ -313,7 +388,7 @@ function afficherListeCodes() {
     '<p class="aide">Daily Vehicle Log, UNOPS Bangui · liste du ' + new Date().toLocaleDateString('fr-FR') +
     ' · document confidentiel, à remettre en main propre.</p>' +
     '<table><thead><tr><th>Nom</th><th>Rôle</th><th>Code</th></tr></thead><tbody>' +
-    liste.map((c) => '<tr><td>' + echapper(c.nom) + '</td><td>' + (c.role === 'admin' ? 'Admin' : 'Conducteur') +
+    liste.map((c) => '<tr><td>' + echapper(c.nom) + '</td><td>' + libelleCourtRole(c.role) +
       '</td><td class="code">' + echapper(c.code) + '</td></tr>').join('') +
     '</tbody></table></div>' +
     '<div class="boutons-modale"><button type="button" class="bouton-secondaire" data-fermer>Fermer</button>' +
@@ -474,7 +549,7 @@ async function ouvrirDonnees() {
   if (!navigator.onLine) return afficherHorsLigne();
   afficherChargement();
   try {
-    await chargerReferentiels();
+    await chargerListesDonnees();
   } catch (err) {
     return afficherErreurChargement(err, ouvrirDonnees);
   }
@@ -504,7 +579,10 @@ async function ouvrirDonnees() {
     '<div class="bandeau-filtre" id="bandeauFiltre"></div>' +
     '<div id="listeSaisiesAdmin"></div>' +
     '<nav class="pagination hidden" id="paginationDonnees" aria-label="Pages"></nav>' +
-    '<button type="button" class="bouton-export" id="btnExporter">' + icone('i-list') + '<span>Exporter en Excel</span></button>';
+    '<button type="button" class="bouton-export" id="btnExporter">' + icone('i-list') + '<span>Exporter en Excel</span></button>' +
+    (['superviseur', 'admin'].includes(session.role)
+      ? '<button type="button" class="bouton-secondaire bouton-recalcul" id="btnRecalculer">' + icone('i-sync') + '<span>Recalculer les indicateurs du tableau de bord</span></button>'
+      : '');
 
   vueAdmin.querySelectorAll('[data-tuile]').forEach((tuile) => {
     tuile.onclick = () => choisirTuile(tuile.dataset.tuile);
@@ -529,6 +607,7 @@ async function ouvrirDonnees() {
     }, 600);
   };
   $('btnExporter').onclick = exporterExcel;
+  if ($('btnRecalculer')) $('btnRecalculer').onclick = recalculerIndicateurs;
   chargerSaisies();
 }
 
@@ -649,7 +728,8 @@ function carteSaisie(s, index) {
     '<span class="ligne-info">' + icone('i-pin') + echapper(s.destination) + '</span>' +
     '<span class="puces"><span class="puce">' + icone('i-gauge') + echapper(Number(s.kilometrage).toLocaleString('fr-FR')) + ' km</span>' +
     '<span class="puce">' + icone('i-fuel') + echapper(s.carburant) + '</span>' +
-    (s.commentaire ? '<span class="puce alerte">' + icone('i-alert') + 'Commentaire</span>' : '') + '</span>' +
+    (s.commentaire ? '<span class="puce alerte">' + icone('i-alert') + 'Commentaire</span>' : '') +
+    (s.corrigee ? '<span class="puce">' + icone('i-edit') + 'Corrigée</span>' : '') + '</span>' +
     (estEnRoute(s) ? puceDuree(s) : '') +
     '</span></button></li>';
 }
@@ -887,12 +967,15 @@ function ouvrirFicheSaisie(s) {
     ligne('Reçue le', s.dateReception) +
     ligne("Délai d'envoi", delaiEnvoi(s)) +
     ligne('Identifiant', s.id) +
+    (s.corrigee ? ligne('Correction', 'Saisie corrigée par un administrateur (détail dans APP_CORRECTIONS)') : '') +
     '</dl>' +
     (s.photo && s.photo.startsWith('https://')
       ? '<a class="lien-photo" href="' + echapper(s.photo) + '" target="_blank" rel="noopener">' + icone('i-camera') + 'Ouvrir la photo dans Google Drive</a>'
       : '') +
+    (session.role === 'admin' ? '<button type="button" class="bouton-secondaire" id="btnCorriger">' + icone('i-edit') + '<span>Corriger cette saisie</span></button>' : '') +
     '<button type="button" class="bouton-principal" data-fermer>Fermer</button>'
   );
+  if ($('btnCorriger')) $('btnCorriger').onclick = () => formulaireCorrection(s);
   if (!s.photoId) return;
   chargerPhoto(s.photoId, 'complete')
     .then((image) => {
@@ -907,4 +990,61 @@ function ouvrirFicheSaisie(s) {
       const zone = $('photoFiche');
       if (zone) zone.innerHTML = icone('i-alert') + '<p class="aide">Photo indisponible : ' + echapper(err.message) + '</p>';
     });
+}
+
+// ---------- Correction d'une saisie (administrateurs) ----------
+
+// Le conducteur et la date ne se corrigent pas : ce sont eux qui disent qui a déclaré quoi, et quand.
+function formulaireCorrection(s) {
+  const options = (valeurs, choisie) => valeurs.map((v) => '<option' + (v === choisie ? ' selected' : '') + '>' + echapper(v) + '</option>').join('');
+  const vehicules = session.vehicules.includes(s.vehicule) ? session.vehicules : [s.vehicule].concat(session.vehicules);
+  ouvrirModaleAdmin(
+    '<h2>Corriger la saisie</h2>' +
+    '<p class="aide">' + echapper(s.conducteur) + ' · ' + echapper(s.dateSaisie) + '. Chaque changement est enregistré avec votre nom et le motif.</p>' +
+    '<label class="etiquette" for="corType">Type</label><select id="corType">' + options(['Début du trajet', 'Fin du trajet'], s.typeTrajet) + '</select>' +
+    '<label class="etiquette" for="corVehicule">Véhicule</label><select id="corVehicule">' + options(vehicules, s.vehicule) + '</select>' +
+    '<label class="etiquette" for="corKm">Kilométrage</label><input type="number" id="corKm" inputmode="numeric" value="' + echapper(s.kilometrage) + '">' +
+    '<label class="etiquette" for="corDestination">Destination</label><input type="text" id="corDestination" value="' + echapper(s.destination) + '">' +
+    '<label class="etiquette" for="corCarburant">Carburant</label><select id="corCarburant">' + options(['Plein/ Full', '¾', '½', '¼', 'Vide/ Empty', 'Réserve / R'], s.carburant) + '</select>' +
+    '<label class="etiquette" for="corCommentaire">Commentaire</label><textarea id="corCommentaire" rows="2">' + echapper(s.commentaire) + '</textarea>' +
+    '<label class="etiquette requis" for="corMotif">Motif de la correction</label><input type="text" id="corMotif" placeholder="Ex. erreur de frappe sur le compteur">' +
+    '<p class="erreur-modale hidden"></p>' +
+    '<div class="boutons-modale"><button type="button" class="bouton-secondaire" data-fermer>Annuler</button>' +
+    '<button type="button" class="bouton-principal" id="corEnregistrer">Enregistrer la correction</button></div>'
+  );
+  const bouton = $('corEnregistrer');
+  bouton.onclick = () => executerDepuisModale(bouton, async () => {
+    const motif = $('corMotif').value.trim();
+    if (motif.length < 5) return erreurModale('Indiquez le motif de la correction.');
+    // Seuls les champs réellement changés partent : la trace ne contient que de vraies corrections.
+    const proposes = {
+      typeTrajet: $('corType').value, vehicule: $('corVehicule').value, kilometrage: Number($('corKm').value),
+      destination: $('corDestination').value.trim(), carburant: $('corCarburant').value, commentaire: $('corCommentaire').value.trim()
+    };
+    const champs = {};
+    Object.keys(proposes).forEach((cle) => { if (String(proposes[cle]) !== String(s[cle]).trim()) champs[cle] = proposes[cle]; });
+    if (!Object.keys(champs).length) return erreurModale('Aucune valeur modifiée.');
+    const reponse = await appelAdmin('admin.saisie.corriger', {
+      id: s.id, dateSaisie: s.dateSaisie, vehiculeAvant: s.vehicule, champs: champs, motif: motif
+    });
+    fermerModaleAdmin();
+    afficherMessage(reponse.nombre + ' valeur(s) corrigée(s). Le tableau de bord en tient compte.', 'success');
+    chargerSaisies();
+  });
+}
+
+async function recalculerIndicateurs() {
+  const bouton = $('btnRecalculer');
+  bouton.disabled = true;
+  changerTexteBouton(bouton, 'Calcul en cours...');
+  try {
+    const { resume } = await appelAdmin('admin.recalculer');
+    afficherMessage('Indicateurs à jour : ' + resume.nouvelles + ' nouvelle(s) alerte(s), ' + resume.ouvertes + ' mise(s) à jour, ' +
+      resume.cloturees + ' clôturée(s)' + (resume.nonRapproches ? ', ' + resume.nonRapproches + ' saisie(s) sans véhicule reconnu.' : '.'), 'success', 8000);
+  } catch (err) {
+    afficherMessage('Calcul impossible : ' + err.message);
+  } finally {
+    bouton.disabled = false;
+    changerTexteBouton(bouton, 'Recalculer les indicateurs du tableau de bord');
+  }
 }

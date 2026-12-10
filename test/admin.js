@@ -230,10 +230,15 @@ function ficheConduite(staffId, nom) {
     || adminPersonnel.find((p) => p.nom.toLowerCase() === String(nom).toLowerCase()) || null;
 }
 
+// Mêmes règles que le script : « Non » ferme l'accès ; un nouvel accès Conducteur demande en plus une fiche.
+function conduiteInterdite(fiche) {
+  return !!fiche && String(fiche.autoriseConduire).trim().toLowerCase() === 'non';
+}
+
 function conduiteRefusee(conducteur) {
   if (conducteur.role !== 'conducteur') return false;
   const fiche = ficheConduite(conducteur.staffId, conducteur.nom);
-  return !fiche || String(fiche.autoriseConduire).trim().toLowerCase() !== 'oui';
+  return !fiche || conduiteInterdite(fiche);
 }
 
 function dessinerConducteurs() {
@@ -249,7 +254,7 @@ function dessinerConducteurs() {
     '<span class="ligne-texte"><strong>' + echapper(c.nom) + '</strong>' +
     '<small>' + libelleCourtRole(c.role) + (c.staffId ? ' · ' + echapper(c.staffId) : '') + ' · code ' + echapper(c.code) + '</small></span>' +
     // Un accès Conducteur ouvert avant le retrait de l'autorisation existe encore, mais la connexion est refusée.
-    (c.actif && conduiteRefusee(c)
+    (c.actif && c.role === 'conducteur' && conduiteInterdite(ficheConduite(c.staffId, c.nom))
       ? '<span class="etat inactif">Non autorisé</span>'
       : '<span class="etat ' + (c.actif ? 'actif' : 'inactif') + '">' + (c.actif ? 'Actif' : 'Inactif') + '</span>') +
     '</button></li>'
@@ -294,7 +299,7 @@ function formulaireConducteur(conducteur) {
     avertissement.classList.toggle('hidden', !refuse);
     if (refuse) {
       avertissement.textContent = ficheConduite(nouveau ? '' : conducteur.staffId, nom)
-        ? 'Pas autorisé à conduire dans STAFF_MASTER : le rôle Conducteur sera refusé.'
+        ? 'Marqué « Non » dans STAFF_MASTER : le rôle Conducteur sera refusé.'
         : 'Absent de STAFF_MASTER : le rôle Conducteur sera refusé.';
     }
   };
