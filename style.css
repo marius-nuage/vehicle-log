@@ -805,3 +805,9 @@ button.saisie-admin { margin-bottom: 0; padding: 12px; }
 .choix-simples label { flex: 1; min-width: 130px; display: flex; align-items: center; gap: 8px; padding: 12px; border: 1.5px solid #d5dbe5; border-radius: 12px; font-weight: 600; }
 .choix-simples label:has(input:checked) { border-color: var(--bleu-fonce); background: var(--bleu-clair); color: var(--bleu-fonce); }
 #equipementCarburant { margin-top: 8px; }
+.etat.attente { background: var(--orange-clair); color: var(--orange); }
+.filtres-conduite { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.puce-filtre { padding: 6px 12px; border-radius: 999px; border: 1.5px solid #d5dbe5; background: #fff; font-weight: 600; font-size: 0.85rem; color: var(--texte-doux); }
+.puce-filtre.actif { border-color: var(--bleu-fonce); background: var(--bleu-clair); color: var(--bleu-fonce); }
+.retour-admin { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.retour-admin .ic { width: 16px; height: 16px; }

@@ -50,8 +50,7 @@ function mettreAJourNavigation() {
   navAdmin.querySelector('[data-vue="conducteurs"]').classList.toggle('hidden', role !== 'admin');
   const saisitCarburant = ROLES_SAISIE_CARBURANT.includes(role);
   navAdmin.querySelector('[data-vue="carburant"]').classList.toggle('hidden', !saisitCarburant);
-  // Les véhicules sont gérés dans le classeur (FLOTTE_BANGUI), plus dans l'application.
-  navAdmin.querySelector('[data-vue="vehicules"]').classList.add('hidden');
+  navAdmin.querySelector('[data-vue="vehicules"]').classList.toggle('hidden', role !== 'admin');
   const vueAutorisee = vueActive === 'saisie' || (vueActive === 'donnees' && voitDonnees) ||
     (vueActive === 'carburant' && saisitCarburant) || role === 'admin';
   if (!vueAutorisee) {
@@ -65,7 +64,9 @@ function mettreAJourNavigation() {
 
 function afficherVue(vue) {
   vueActive = vue;
-  navAdmin.querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === vue));
+  // L'écran des autorisations s'ouvre depuis Accès : l'onglet Accès reste en surbrillance.
+  const onglet = vue === 'personnel' ? 'conducteurs' : vue;
+  navAdmin.querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === onglet));
   ecranSaisie.classList.toggle('hidden', !session || vue !== 'saisie');
   ecranCarburant.classList.toggle('hidden', !session || vue !== 'carburant');
   vueAdmin.classList.toggle('hidden', !session || VUES_HORS_LIGNE.includes(vue));
@@ -77,6 +78,7 @@ function afficherVue(vue) {
   vueAdmin.innerHTML = '';
   if (vue === 'conducteurs') ouvrirConducteurs();
   if (vue === 'vehicules') ouvrirVehicules();
+  if (vue === 'personnel') ouvrirPersonnel();
   if (vue === 'donnees') ouvrirDonnees();
   if (vue === 'carburant') afficherEcranCarburant();
   window.scrollTo({ top: 0 });
@@ -213,12 +215,15 @@ async function ouvrirConducteurs() {
     '</div><div class="actions-codes">' +
     '<button type="button" class="bouton-secondaire" id="btnImprimerCodes">' + icone('i-printer') + '<span>Imprimer les codes</span></button>' +
     '<button type="button" class="bouton-secondaire bouton-alerte" id="btnChangerCodes">' + icone('i-lock') + '<span>Changer tous les codes</span></button>' +
-    '</div><button type="button" class="reglage-email" id="btnEmailsAlerte"></button>' +
+    '</div><button type="button" class="reglage-email" id="btnAutorisesConduire">' + icone('i-car') +
+    '<span class="ligne-texte"><strong>Autorisés à conduire</strong><small>Colonne de STAFF_MASTER</small></span>' + icone('i-edit') + '</button>' +
+    '<button type="button" class="reglage-email" id="btnEmailsAlerte"></button>' +
     '<p class="aide compteur-liste" id="compteurConducteurs"></p><ul class="liste-admin" id="listeConducteursAdmin"></ul>';
   $('rechercheConducteur').addEventListener('input', dessinerConducteurs);
   $('btnImprimerCodes').onclick = afficherListeCodes;
   $('btnChangerCodes').onclick = confirmerChangementCodes;
   $('btnEmailsAlerte').onclick = formulaireEmailsAlerte;
+  $('btnAutorisesConduire').onclick = () => afficherVue('personnel');
   dessinerEmailsAlerte();
   $('btnAjouterConducteur').onclick = () => formulaireConducteur(null);
   dessinerConducteurs();
@@ -402,41 +407,165 @@ function afficherListeCodes() {
   };
 }
 
-// ---------- Véhicules ----------
+// ---------- Véhicules (FLOTTE_BANGUI) ----------
 
+// La liste vient de FLOTTE_BANGUI : seule la colonne « Suivi quotidien ? » se change ici.
+// Un nouveau véhicule demande une ligne complète (Asset ID, projet, formules) : il se crée dans le classeur.
 async function ouvrirVehicules() {
   if (!navigator.onLine) return afficherHorsLigne();
   afficherChargement();
   try {
-    await chargerReferentiels();
+    adminVehicules = (await appelAdmin('admin.flotte')).vehicules;
   } catch (err) {
     return afficherErreurChargement(err, ouvrirVehicules);
   }
   if (vueActive !== 'vehicules') return;
   vueAdmin.innerHTML =
     '<div class="barre-admin">' +
-    '<div class="recherche">' + icone('i-search') + '<input type="search" id="rechercheVehicule" placeholder="Rechercher un véhicule"></div>' +
-    '<button type="button" class="bouton-ajout" id="btnAjouterVehicule">' + icone('i-plus') + '<span>Ajouter</span></button>' +
-    '</div><p class="aide compteur-liste" id="compteurVehicules"></p><ul class="liste-admin" id="listeVehiculesAdmin"></ul>';
+    '<div class="recherche">' + icone('i-search') + '<input type="search" id="rechercheVehicule" placeholder="Rechercher une plaque ou un projet"></div>' +
+    '</div>' +
+    '<p class="aide">Seuls les véhicules « Suivis » sont proposés aux conducteurs. Pour ajouter un véhicule, créez sa ligne dans FLOTTE_BANGUI.</p>' +
+    '<p class="aide compteur-liste" id="compteurVehicules"></p><ul class="liste-admin" id="listeVehiculesAdmin"></ul>';
   $('rechercheVehicule').addEventListener('input', dessinerVehicules);
-  $('btnAjouterVehicule').onclick = () => formulaireVehicule(null);
   dessinerVehicules();
 }
 
 function dessinerVehicules() {
   const filtre = ($('rechercheVehicule').value || '').trim().toLowerCase();
-  const liste = adminVehicules.filter((v) => v.nom.toLowerCase().includes(filtre));
-  const actifs = adminVehicules.filter((v) => v.actif).length;
-  $('compteurVehicules').textContent = adminVehicules.length + ' véhicules, dont ' + actifs + ' actifs';
+  const liste = adminVehicules.filter((v) => (v.plaque + ' ' + v.modele + ' ' + v.projet).toLowerCase().includes(filtre));
+  const suivis = adminVehicules.filter((v) => v.suivi === 'Oui').length;
+  $('compteurVehicules').textContent = adminVehicules.length + ' véhicules dans FLOTTE_BANGUI, dont ' + suivis + ' suivis';
   $('listeVehiculesAdmin').innerHTML = liste.map((v) =>
     '<li><button type="button" class="ligne-admin" data-index="' + adminVehicules.indexOf(v) + '">' +
     '<span class="pastille">' + icone('i-car') + '</span>' +
-    '<span class="ligne-texte"><strong>' + echapper(v.nom) + '</strong></span>' +
-    '<span class="etat ' + (v.actif ? 'actif' : 'inactif') + '">' + (v.actif ? 'Actif' : 'Inactif') + '</span>' +
+    '<span class="ligne-texte"><strong>' + echapper(v.plaque) + '</strong>' +
+    '<small>' + echapper([v.modele, v.projet, v.assetId].filter(Boolean).join(' · ')) + '</small></span>' +
+    '<span class="etat ' + (v.suivi === 'Oui' ? 'actif' : 'inactif') + '">' + (v.suivi === 'Oui' ? 'Suivi' : 'Retiré') + '</span>' +
     '</button></li>'
   ).join('') || '<li class="aide">Aucun résultat.</li>';
   $('listeVehiculesAdmin').querySelectorAll('.ligne-admin').forEach((b) => {
-    b.onclick = () => formulaireVehicule(adminVehicules[Number(b.dataset.index)]);
+    b.onclick = () => formulaireSuiviVehicule(adminVehicules[Number(b.dataset.index)]);
+  });
+}
+
+function formulaireSuiviVehicule(vehicule) {
+  const suivi = vehicule.suivi === 'Oui';
+  ouvrirModaleAdmin(
+    '<h2>' + echapper(vehicule.plaque) + '</h2>' +
+    '<p class="aide">' + echapper([vehicule.modele, vehicule.projet].filter(Boolean).join(' · ')) + '</p>' +
+    '<p>' + (suivi
+      ? 'Ce véhicule est proposé aux conducteurs. Le retirer le fait disparaître de la liste à leur prochaine connexion ; ses saisies restent dans le classeur.'
+      : "Ce véhicule n'est pas proposé aux conducteurs. L'activer l'ajoute à leur liste à leur prochaine connexion.") + '</p>' +
+    '<p class="erreur-modale hidden"></p>' +
+    '<div class="boutons-modale">' +
+    '<button type="button" class="bouton-secondaire" data-fermer>Annuler</button>' +
+    '<button type="button" class="bouton-principal" id="admSuiviVehicule">' + (suivi ? 'Retirer du suivi' : 'Activer le suivi') + '</button></div>'
+  );
+  const bouton = $('admSuiviVehicule');
+  bouton.onclick = () => executerDepuisModale(bouton, async () => {
+    const reponse = await appelAdmin('admin.flotte.suivi', {
+      assetId: vehicule.assetId, plaque: vehicule.plaque, suivi: suivi ? 'Non' : 'Oui'
+    });
+    adminVehicules = adminVehicules.map((v) => (v === vehicule ? reponse.vehicule : v));
+    dessinerVehicules();
+    fermerModaleAdmin();
+    afficherMessage(vehicule.plaque + (suivi ? ' retiré du suivi.' : ' ajouté au suivi.'), 'success');
+  });
+}
+
+// ---------- Autorisés à conduire (STAFF_MASTER) ----------
+
+const CHOIX_CONDUITE = ['Oui', 'Non', 'À confirmer'];
+
+async function ouvrirPersonnel() {
+  if (!navigator.onLine) return afficherHorsLigne();
+  afficherChargement();
+  try {
+    await chargerReferentiels();
+  } catch (err) {
+    return afficherErreurChargement(err, ouvrirPersonnel);
+  }
+  if (vueActive !== 'personnel') return;
+  vueAdmin.innerHTML =
+    '<button type="button" class="bouton-discret retour-admin" id="btnRetourAcces">' + icone('i-users') + '<span>Retour aux accès</span></button>' +
+    '<div class="barre-admin">' +
+    '<div class="recherche">' + icone('i-search') + '<input type="search" id="recherchePersonnel" placeholder="Rechercher un nom"></div>' +
+    '</div>' +
+    '<div class="filtres-conduite" id="filtresConduite">' +
+    ['Tous'].concat(CHOIX_CONDUITE).map((c, i) => '<button type="button" class="puce-filtre' + (i === 0 ? ' actif' : '') + '" data-filtre="' + c + '">' + c + '</button>').join('') +
+    '</div>' +
+    '<p class="aide">Colonne « Autorisé à conduire » de STAFF_MASTER. « Non » refuse l\'accès Conducteur, même à quelqu\'un qui a déjà un code.</p>' +
+    '<p class="aide compteur-liste" id="compteurPersonnel"></p><ul class="liste-admin" id="listePersonnelAdmin"></ul>';
+  $('btnRetourAcces').onclick = () => afficherVue('conducteurs');
+  $('recherchePersonnel').addEventListener('input', dessinerPersonnel);
+  $('filtresConduite').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      $('filtresConduite').querySelectorAll('button').forEach((x) => x.classList.toggle('actif', x === b));
+      dessinerPersonnel();
+    };
+  });
+  dessinerPersonnel();
+}
+
+// Les fiches restées vides sont rangées avec « À confirmer » : personne n'a encore tranché.
+function etatConduite(fiche) {
+  const valeur = String(fiche.autoriseConduire || '').trim();
+  return CHOIX_CONDUITE.includes(valeur) ? valeur : 'À confirmer';
+}
+
+function dessinerPersonnel() {
+  const filtre = ($('recherchePersonnel').value || '').trim().toLowerCase();
+  const etat = $('filtresConduite').querySelector('.actif').dataset.filtre;
+  const liste = adminPersonnel.filter((p) =>
+    p.nom.toLowerCase().includes(filtre) && (etat === 'Tous' || etatConduite(p) === etat));
+  const autorises = adminPersonnel.filter((p) => etatConduite(p) === 'Oui').length;
+  $('compteurPersonnel').textContent = adminPersonnel.length + ' personnes dans STAFF_MASTER, dont ' + autorises + ' autorisées à conduire';
+  const classes = { 'Oui': 'actif', 'Non': 'inactif', 'À confirmer': 'attente' };
+  $('listePersonnelAdmin').innerHTML = liste.map((p) =>
+    '<li><button type="button" class="ligne-admin" data-staff="' + echapper(p.staffId) + '" data-nom="' + echapper(p.nom) + '">' +
+    '<span class="pastille">' + icone('i-user') + '</span>' +
+    '<span class="ligne-texte"><strong>' + echapper(p.nom) + '</strong>' +
+    '<small>' + echapper([p.staffId, p.fonction].filter(Boolean).join(' · ')) + '</small></span>' +
+    '<span class="etat ' + classes[etatConduite(p)] + '">' + etatConduite(p) + '</span>' +
+    '</button></li>'
+  ).join('') || '<li class="aide">Aucun résultat.</li>';
+  $('listePersonnelAdmin').querySelectorAll('.ligne-admin').forEach((b) => {
+    b.onclick = () => formulaireConduite(adminPersonnel.find((p) => p.staffId === b.dataset.staff && p.nom === b.dataset.nom));
+  });
+}
+
+function formulaireConduite(fiche) {
+  const actuel = etatConduite(fiche);
+  const acces = adminConducteurs.find((c) => c.actif && c.role === 'conducteur' &&
+    ((c.staffId && c.staffId === fiche.staffId) || c.nom.toLowerCase() === fiche.nom.toLowerCase()));
+  ouvrirModaleAdmin(
+    '<h2>' + echapper(fiche.nom) + '</h2>' +
+    '<p class="aide">' + echapper([fiche.staffId, fiche.fonction].filter(Boolean).join(' · ')) + '</p>' +
+    '<span class="etiquette">Autorisé à conduire</span>' +
+    '<div class="choix-simples">' + CHOIX_CONDUITE.map((c) =>
+      '<label><input type="radio" name="admConduite" value="' + c + '"' + (c === actuel ? ' checked' : '') + '> ' + c + '</label>').join('') +
+    '</div>' +
+    (acces ? '<p class="aide avertissement-conduite hidden" id="admAvertNon">Cette personne a un accès Conducteur actif : avec « Non », elle ne pourra plus se connecter.</p>' : '') +
+    '<p class="erreur-modale hidden"></p>' +
+    '<div class="boutons-modale">' +
+    '<button type="button" class="bouton-secondaire" data-fermer>Annuler</button>' +
+    '<button type="button" class="bouton-principal" id="admEnregistrerConduite">Enregistrer</button></div>'
+  );
+  const choix = () => (document.querySelector('input[name="admConduite"]:checked') || {}).value;
+  if (acces) {
+    document.querySelectorAll('input[name="admConduite"]').forEach((r) => {
+      r.onchange = () => $('admAvertNon').classList.toggle('hidden', choix() !== 'Non');
+    });
+  }
+  const bouton = $('admEnregistrerConduite');
+  bouton.onclick = () => executerDepuisModale(bouton, async () => {
+    const autorisation = choix();
+    if (autorisation === actuel) return fermerModaleAdmin();
+    const reponse = await appelAdmin('admin.conduite', { staffId: fiche.staffId, nom: fiche.nom, autorisation: autorisation });
+    adminPersonnel = reponse.personnel;
+    dessinerPersonnel();
+    fermerModaleAdmin();
+    afficherMessage(fiche.nom + ' : « ' + autorisation + ' » enregistré dans STAFF_MASTER.', 'success');
   });
 }
 
@@ -470,51 +599,6 @@ function formulaireEmailsAlerte() {
     if (reponse.avertissement) return afficherMessage('Adresses enregistrées. ' + reponse.avertissement);
     afficherMessage('Adresses enregistrées.' + (test ? ' Un email de test est parti.' : ''), 'success');
   });
-}
-
-function formulaireVehicule(vehicule) {
-  const nouveau = !vehicule;
-  ouvrirModaleAdmin(
-    '<h2>' + (nouveau ? 'Ajouter un véhicule' : 'Modifier le véhicule') + '</h2>' +
-    '<label class="etiquette requis" for="admVehicule">Immatriculation et modèle</label>' +
-    '<input type="text" id="admVehicule" placeholder="Ex. 250 CD 010 Hilux Double Cabin" value="' + (nouveau ? '' : echapper(vehicule.nom)) + '">' +
-    (nouveau ? '' : '<label class="case"><input type="checkbox" id="admVehiculeActif"' + (vehicule.actif ? ' checked' : '') + '> Proposé dans le formulaire</label>') +
-    '<p class="erreur-modale hidden"></p>' +
-    '<div class="boutons-modale">' +
-    (nouveau ? '' : '<button type="button" class="bouton-danger-discret" id="admSupprimerVehicule">' + icone('i-trash') + '</button>') +
-    '<button type="button" class="bouton-secondaire" data-fermer>Annuler</button>' +
-    '<button type="button" class="bouton-principal" id="admEnregistrerVehicule">Enregistrer</button></div>'
-  );
-
-  const bouton = $('admEnregistrerVehicule');
-  bouton.onclick = () => executerDepuisModale(bouton, async () => {
-    const nom = $('admVehicule').value.trim();
-    if (!nom) return erreurModale("L'immatriculation et le modèle sont obligatoires.");
-    const reponse = nouveau
-      ? await appelAdmin('admin.vehicule.creer', { nom: nom })
-      : await appelAdmin('admin.vehicule.modifier', { ancienNom: vehicule.nom, nom: nom, actif: $('admVehiculeActif').checked });
-    adminVehicules = nouveau
-      ? adminVehicules.concat(reponse.vehicule)
-      : adminVehicules.map((v) => (v === vehicule ? reponse.vehicule : v));
-    dessinerVehicules();
-    fermerModaleAdmin();
-    afficherMessage(reponse.vehicule.nom + (nouveau ? ' ajouté.' : ' modifié.'), 'success');
-  });
-
-  if ($('admSupprimerVehicule')) {
-    $('admSupprimerVehicule').onclick = () => confirmer(
-      'Supprimer ce véhicule ?',
-      vehicule.nom + ' ne sera plus proposé. Les saisies déjà envoyées restent dans la feuille. Pour un véhicule au garage, préférez de le décocher.',
-      'Supprimer',
-      async () => {
-        await appelAdmin('admin.vehicule.supprimer', { nom: vehicule.nom });
-        adminVehicules = adminVehicules.filter((v) => v !== vehicule);
-        dessinerVehicules();
-        fermerModaleAdmin();
-        afficherMessage(vehicule.nom + ' supprimé.', 'success');
-      }
-    );
-  }
 }
 
 // ---------- Données ----------

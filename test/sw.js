@@ -1,7 +1,7 @@
 // Changer ce numéro à chaque modification d'un fichier de l'application :
 // c'est ce qui force les téléphones à télécharger la nouvelle version.
 // Cache distinct de l'application en service : les deux versions cohabitent sur le même site.
-const VERSION_CACHE = 'logistique-test-v8';
+const VERSION_CACHE = 'logistique-test-v9';
 
 const FICHIERS_APPLICATION = [
   './',
