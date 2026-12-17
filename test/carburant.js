@@ -120,7 +120,7 @@ formulaireCarburant.addEventListener('submit', async (e) => {
   try {
     await enregistrerSaisie({
       ...saisie,
-      id: crypto.randomUUID(),
+      id: nouvelIdentifiant(),
       module: 'carburant',
       code: session.code,
       dateSaisie: new Date().toISOString(),

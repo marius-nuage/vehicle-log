@@ -21,8 +21,25 @@ const STATUT = { EN_ATTENTE: 'en_attente', ENVOYEE: 'envoyee', REFUSEE: 'refusee
 const NOM_BASE = 'vehicle_log-test';
 let base = null;
 
-function ouvrirBase() {
+// Safari sur iPhone peut laisser la première ouverture d'IndexedDB sans réponse après le lancement :
+// on attend que le moteur réponde à indexedDB.databases() avant d'ouvrir la base.
+async function attendreIndexedDB() {
+  if (!window.indexedDB) throw new Error('IndexedDB absent');
+  if (!indexedDB.databases) return;
+  for (let essai = 0; essai < 30; essai++) {
+    const pret = await Promise.race([
+      indexedDB.databases().then(() => true, () => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 100))
+    ]);
+    if (pret) return;
+  }
+}
+
+async function ouvrirBase() {
+  await attendreIndexedDB();
   return new Promise((resolve, reject) => {
+    // Sans réponse au bout de 5 secondes, on prévient l'utilisateur au lieu de laisser l'écran figé.
+    const delai = setTimeout(() => reject(new Error('IndexedDB sans réponse')), 5000);
     const requete = indexedDB.open(NOM_BASE, 1);
     requete.onupgradeneeded = () => {
       const bd = requete.result;
@@ -30,9 +47,19 @@ function ouvrirBase() {
       // Permet de se reconnecter hors ligne avec un code déjà validé sur ce téléphone.
       bd.createObjectStore('conducteurs', { keyPath: 'code' });
     };
-    requete.onsuccess = () => { base = requete.result; resolve(); };
-    requete.onerror = () => reject(requete.error);
+    requete.onsuccess = () => { clearTimeout(delai); base = requete.result; resolve(); };
+    requete.onerror = () => { clearTimeout(delai); reject(requete.error); };
   });
+}
+
+// crypto.randomUUID n'existe pas avant iOS 15.4 : on construit le même format à partir de getRandomValues.
+function nouvelIdentifiant() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const octets = crypto.getRandomValues(new Uint8Array(16));
+  octets[6] = (octets[6] & 0x0f) | 0x40;
+  octets[8] = (octets[8] & 0x3f) | 0x80;
+  const hexa = Array.from(octets, (o) => o.toString(16).padStart(2, '0')).join('');
+  return hexa.slice(0, 8) + '-' + hexa.slice(8, 12) + '-' + hexa.slice(12, 16) + '-' + hexa.slice(16, 20) + '-' + hexa.slice(20);
 }
 
 function operation(magasin, mode, action) {
@@ -135,7 +162,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   try {
     await ouvrirBase();
   } catch (err) {
-    afficherMessage("Stockage du téléphone indisponible. Libérez de l'espace puis rouvrez l'application.", 'error', 0);
+    // Les navigateurs intégrés (WhatsApp, Mail, Outlook) refusent parfois ce stockage sur iPhone.
+    afficherMessage("Stockage du téléphone indisponible. Ouvrez le lien dans Safari ou Chrome (pas depuis WhatsApp), puis rouvrez l'application.", 'error', 0);
     return;
   }
 
@@ -534,7 +562,7 @@ formulaireSaisie.addEventListener('submit', async (e) => {
 
   try {
     await enregistrerSaisie({
-      id: crypto.randomUUID(),
+      id: nouvelIdentifiant(),
       code: session.code,
       dateSaisie: new Date().toISOString(),
       typeTrajet: typeTrajet.value,
